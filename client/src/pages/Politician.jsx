@@ -192,17 +192,28 @@ export default function Politician({ slug }) {
             </div>
 
             <div className="score-table">
-              {Object.entries(categoryLabels).map(([key, label]) => (
-                <div className="score-row" key={key}>
-                  <span>{label}</span>
+              {Object.entries(categoryLabels).map(([key, label]) => {
+                const value = score?.categories?.[key];
 
-                  <div className="metric-line">
-                    <i style={{ width: "0%" }} />
+                return (
+                  <div className="score-row" key={key}>
+                    <span>{label}</span>
+
+                    <div className="metric-line">
+                      <i
+                        style={{
+                          width:
+                            typeof value === "number" ? `${value * 10}%` : "0%",
+                        }}
+                      />
+                    </div>
+
+                    <strong>
+                      {typeof value === "number" ? value.toFixed(1) : "—"}
+                    </strong>
                   </div>
-
-                  <strong>—</strong>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <p className="detail-meta">

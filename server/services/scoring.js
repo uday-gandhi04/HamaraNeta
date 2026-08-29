@@ -2,31 +2,37 @@ const clamp = (value, min = 0, max = 10) =>
   Math.min(Math.max(value, min), max);
 
 /**
- * Convert a metric into a 0–10 score using a peer benchmark.
+ * Convert a metric into a 0–10 score relative to a benchmark.
  *
- * Higher values are assumed to be better unless `direction`
- * is explicitly set to "lower".
+ * This is intentionally a simple V0.1 scoring method.
+ * The methodology will evolve as more verified data becomes available.
  */
 function benchmarkScore(value, benchmark, direction = 'higher') {
   if (
     typeof value !== 'number' ||
     typeof benchmark !== 'number' ||
-    benchmark <= 0
+    benchmark <= 0 ||
+    value < 0
   ) {
     return null;
   }
 
-  let ratio = value / benchmark;
+  let ratio;
 
   if (direction === 'lower') {
+    if (value === 0) return 10;
     ratio = benchmark / value;
+  } else {
+    ratio = value / benchmark;
   }
 
   return clamp(ratio * 5);
 }
 
 /**
- * Calculate a weighted average while ignoring unavailable metrics.
+ * Calculate a weighted average using only available metrics.
+ *
+ * Missing metrics are excluded rather than treated as zero.
  */
 function weightedAverage(items) {
   const available = items.filter(
@@ -56,21 +62,41 @@ function weightedAverage(items) {
   );
 }
 
+function findMetric(metrics, name) {
+  return metrics.find(
+    (metric) =>
+      metric.metric === name &&
+      metric.verified === true
+  );
+}
+
+function getBenchmark(metric) {
+  return (
+    metric?.benchmark?.stateAverage ??
+    metric?.benchmark?.nationalAverage ??
+    null
+  );
+}
+
 function calculateLegislative(metrics) {
-  const attendance = metrics.find(
-    (metric) => metric.metric === 'attendancePercentage'
+  const attendance = findMetric(
+    metrics,
+    'attendancePercentage'
   );
 
-  const questions = metrics.find(
-    (metric) => metric.metric === 'questionsAsked'
+  const questions = findMetric(
+    metrics,
+    'questionsAsked'
   );
 
-  const debates = metrics.find(
-    (metric) => metric.metric === 'debates'
+  const debates = findMetric(
+    metrics,
+    'debates'
   );
 
-  const bills = metrics.find(
-    (metric) => metric.metric === 'bills'
+  const bills = findMetric(
+    metrics,
+    'bills'
   );
 
   return weightedAverage([
@@ -78,8 +104,7 @@ function calculateLegislative(metrics) {
       score: attendance
         ? benchmarkScore(
             attendance.value,
-            attendance.benchmark?.stateAverage ??
-              attendance.benchmark?.nationalAverage
+            getBenchmark(attendance)
           )
         : null,
       weight: 40,
@@ -89,8 +114,7 @@ function calculateLegislative(metrics) {
       score: questions
         ? benchmarkScore(
             questions.value,
-            questions.benchmark?.stateAverage ??
-              questions.benchmark?.nationalAverage
+            getBenchmark(questions)
           )
         : null,
       weight: 30,
@@ -100,8 +124,7 @@ function calculateLegislative(metrics) {
       score: debates
         ? benchmarkScore(
             debates.value,
-            debates.benchmark?.stateAverage ??
-              debates.benchmark?.nationalAverage
+            getBenchmark(debates)
           )
         : null,
       weight: 20,
@@ -111,8 +134,7 @@ function calculateLegislative(metrics) {
       score: bills
         ? benchmarkScore(
             bills.value,
-            bills.benchmark?.stateAverage ??
-              bills.benchmark?.nationalAverage
+            getBenchmark(bills)
           )
         : null,
       weight: 10,
@@ -120,23 +142,19 @@ function calculateLegislative(metrics) {
   ]);
 }
 
-function calculateDevelopment(metrics) {
-  // We don't have enough verified development metrics yet.
+function calculateDevelopment(_metrics) {
   return null;
 }
 
-function calculatePublicMoney(metrics) {
-  // We don't have enough verified financial metrics yet.
+function calculatePublicMoney(_metrics) {
   return null;
 }
 
-function calculateRepresentation(metrics) {
-  // Representation metrics will be added later.
+function calculateRepresentation(_metrics) {
   return null;
 }
 
-function calculateTransparency(metrics) {
-  // Transparency metrics will be added later.
+function calculateTransparency(_metrics) {
   return null;
 }
 
@@ -165,7 +183,19 @@ export function calculateScore(metrics = []) {
       weight: categoryWeights[category],
     }));
 
-  const overall = weightedAverage(availableCategories);
+  /*
+   * Do not produce an overall score until we have
+   * enough independent categories to make it meaningful.
+   *
+   * V0.1 threshold: 3 of 5 categories.
+   */
+  const MINIMUM_CATEGORIES_FOR_OVERALL = 3;
+
+  const overall =
+    availableCategories.length >=
+    MINIMUM_CATEGORIES_FOR_OVERALL
+      ? weightedAverage(availableCategories)
+      : null;
 
   return {
     overall:
@@ -174,12 +204,14 @@ export function calculateScore(metrics = []) {
         : null,
 
     categories: Object.fromEntries(
-      Object.entries(categories).map(([category, score]) => [
-        category,
-        typeof score === 'number'
-          ? Number(score.toFixed(1))
-          : null,
-      ])
+      Object.entries(categories).map(
+        ([category, score]) => [
+          category,
+          typeof score === 'number'
+            ? Number(score.toFixed(1))
+            : null,
+        ]
+      )
     ),
 
     coverage: {
