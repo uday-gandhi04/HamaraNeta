@@ -10,7 +10,30 @@ const router = Router();
 router.get('/', async (req, res, next) => {
   try {
     const q = req.query.q?.trim();
-    const filter = q ? { name: { $regex: q, $options: 'i' } } : {};
+    const filter = q
+  ? {
+      $or: [
+        {
+          name: {
+            $regex: q,
+            $options: 'i',
+          },
+        },
+        {
+          'party.name': {
+            $regex: q,
+            $options: 'i',
+          },
+        },
+        {
+          'party.abbreviation': {
+            $regex: q,
+            $options: 'i',
+          },
+        },
+      ],
+    }
+  : {};
     const items = await Politician.find(filter).sort({ name: 1 }).limit(50).lean();
     res.json(items);
   } catch (e) { next(e); }

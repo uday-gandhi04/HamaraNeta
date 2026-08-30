@@ -45,3 +45,25 @@ export function getProjects(params = {}) {
   const query = search.toString();
   return request(`/projects${query ? `?${query}` : ''}`);
 }
+
+export async function searchHamaraNeta(query) {
+  const q = query.trim();
+
+  if (!q) {
+    return {
+      politicians: [],
+      constituencies: [],
+    };
+  }
+
+  const [politicians, constituencies] =
+    await Promise.all([
+      getPoliticians(q),
+      getConstituencies(q),
+    ]);
+
+  return {
+    politicians,
+    constituencies,
+  };
+}

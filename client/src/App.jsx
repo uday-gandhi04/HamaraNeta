@@ -16,9 +16,13 @@ function RouterView() {
     );
   }
 
-  if (path.startsWith('/constituency/')) {
-    return <Constituency />;
-  }
+  if (path.startsWith("/constituency/")) {
+  return (
+    <Constituency
+      slug={path.split("/")[2]}
+    />
+  );
+}
 
   return <Home />;
 }

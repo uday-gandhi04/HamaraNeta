@@ -1271,3 +1271,22 @@ input {
   color: var(--muted);
   font-size: 12px;
 }
+
+.search-results {
+  position: relative;
+  z-index: 10;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.search-results .result + .result {
+  border-top: 1px solid rgba(29, 31, 27, 0.08);
+}
+
+.search-results .result {
+  border-radius: 0;
+}
+
+.search-empty {
+  background: var(--panel);
+}

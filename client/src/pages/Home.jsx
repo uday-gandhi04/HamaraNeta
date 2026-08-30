@@ -1,6 +1,13 @@
-import { useState } from 'react';
-import { ArrowRight, Landmark, MapPinned, Search, ShieldCheck } from 'lucide-react';
-import { pilotConstituency, pilotPoliticians } from '../data/mockData';
+import { useState } from "react";
+import {
+  ArrowRight,
+  Landmark,
+  MapPinned,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
+import { pilotConstituency, pilotPoliticians } from "../data/mockData";
+import { searchHamaraNeta } from "../lib/api";
 
 function Metric({ label, value }) {
   return (
@@ -17,7 +24,7 @@ function Metric({ label, value }) {
 function Timeline({ year, text, current }) {
   return (
     <div className="timeline-item">
-      <div className={current ? 'dot active' : 'dot'} />
+      <div className={current ? "dot active" : "dot"} />
       <strong>{year}</strong>
       <span>{text}</span>
     </div>
@@ -40,31 +47,55 @@ function Money({ label, amount, pct }) {
 }
 
 export default function Home() {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("");
 
-  const search = query.trim().toLowerCase();
-
-  const results = [
-    ...pilotPoliticians.map((p) => ({ ...p, kind: 'politician' })),
-    { ...pilotConstituency, slug: 'shegaon', kind: 'constituency' },
-  ].filter((item) => {
-    if (!search) return false;
-
-    const text = [
-      item.name,
-      item.fullName,
-      item.constituency,
-      item.district,
-      item.state,
-      item.assembly,
-      item.lokSabha,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-
-    return text.includes(search);
+  const [searchResults, setSearchResults] = useState({
+    politicians: [],
+    constituencies: [],
   });
+
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+
+  const search = query.trim();
+
+  useEffect(() => {
+    const timeout = setTimeout(async () => {
+      if (!search) {
+        setSearchResults({
+          politicians: [],
+          constituencies: [],
+        });
+
+        setSearching(false);
+        setSearchError("");
+
+        return;
+      }
+
+      try {
+        setSearching(true);
+        setSearchError("");
+
+        const results = await searchHamaraNeta(search);
+
+        setSearchResults(results);
+      } catch (error) {
+        console.error("Search failed:", error);
+
+        setSearchResults({
+          politicians: [],
+          constituencies: [],
+        });
+
+        setSearchError("Search is temporarily unavailable.");
+      } finally {
+        setSearching(false);
+      }
+    }, 250);
+
+    return () => clearTimeout(timeout);
+  }, [search]);
 
   return (
     <>
@@ -99,46 +130,73 @@ export default function Home() {
 
           {search && (
             <div className="search-results">
-              {results.length === 0 && (
-                <div className="search-empty">
-                  Nothing found yet. The pilot currently covers Shegaon and
-                  Buldhana.
-                </div>
+              {searching && (
+                <div className="search-empty">Searching HamaraNeta...</div>
               )}
 
-              {results.map((item) =>
-                item.kind === 'constituency' ? (
-                  <a
-                    className="result"
-                    href={`/constituency/${item.slug}`}
-                    key="shegaon"
-                  >
-                    <MapPinned size={16} />
+              {!searching &&
+                !searchError &&
+                searchResults.constituencies.length === 0 &&
+                searchResults.politicians.length === 0 && (
+                  <div className="search-empty">Nothing found.</div>
+                )}
 
-                    <span>
-                      <strong>{item.name}</strong>
-                      <small>
-                        Constituency · {item.district}, {item.state}
-                      </small>
-                    </span>
-                  </a>
-                ) : (
+              {!searching && searchError && (
+                <div className="search-empty">{searchError}</div>
+              )}
+
+              {!searching &&
+                searchResults.constituencies.map((item) => {
+                  const slug = item.matchedLocality
+                    ? item.matchedLocality
+                        .toLowerCase()
+                        .replace(/[^a-z0-9]+/g, "-")
+                        .replace(/^-|-$/g, "")
+                    : item.slug;
+
+                  return (
+                    <a
+                      className="result"
+                      href={`/constituency/${slug}`}
+                      key={`constituency-${item._id}`}
+                    >
+                      <MapPinned size={16} />
+
+                      <span>
+                        <strong>{item.matchedLocality || item.name}</strong>
+
+                        <small>
+                          {item.matchedLocality
+                            ? `Locality · ${item.name} Assembly`
+                            : `${item.type} · ${item.district}`}
+                        </small>
+                      </span>
+                    </a>
+                  );
+                })}
+
+              {!searching &&
+                searchResults.politicians.map((person) => (
                   <a
                     className="result"
-                    href={`/politician/${item.slug}`}
-                    key={item.slug}
+                    href={`/politician/${person.slug}`}
+                    key={`politician-${person._id}`}
                   >
                     <Landmark size={16} />
 
                     <span>
-                      <strong>{item.name}</strong>
+                      <strong>{person.name}</strong>
+
                       <small>
-                        {item.office} · {item.party}
+                        {person.type}
+                        {" · "}
+                        {person.party?.abbreviation ||
+                          person.party?.name ||
+                          "Party unavailable"}
                       </small>
                     </span>
                   </a>
-                )
-              )}
+                ))}
             </div>
           )}
         </div>
@@ -167,10 +225,7 @@ export default function Home() {
               <p>Buldhana · Maharashtra</p>
             </div>
 
-            <a
-              className="text-link inverse-link"
-              href="/constituency/shegaon"
-            >
+            <a className="text-link inverse-link" href="/constituency/shegaon">
               Explore constituency
               <ArrowRight size={18} />
             </a>
@@ -187,7 +242,7 @@ export default function Home() {
         <div className="rep-grid">
           {pilotPoliticians.map((person, index) => (
             <article
-              className={`rep-card ${index === 0 ? 'featured' : ''}`}
+              className={`rep-card ${index === 0 ? "featured" : ""}`}
               key={person.slug}
             >
               <div className="card-top">
@@ -195,9 +250,7 @@ export default function Home() {
                   {person.office} · {person.constituency}
                 </span>
 
-                <span className="data-dot high">
-                  {person.confidence}
-                </span>
+                <span className="data-dot high">{person.confidence}</span>
               </div>
 
               <h3>{person.name}</h3>
@@ -208,15 +261,9 @@ export default function Home() {
               </div>
 
               <div className="mini-bars">
-                <Metric
-                  label="Legislative"
-                  value={person.scores.legislative}
-                />
+                <Metric label="Legislative" value={person.scores.legislative} />
 
-                <Metric
-                  label="Development"
-                  value={person.scores.development}
-                />
+                <Metric label="Development" value={person.scores.development} />
 
                 <Metric
                   label="Transparency"
@@ -224,10 +271,7 @@ export default function Home() {
                 />
               </div>
 
-              <a
-                href={`/politician/${person.slug}`}
-                className="text-link"
-              >
+              <a href={`/politician/${person.slug}`} className="text-link">
                 View report card
                 <ArrowRight size={18} />
               </a>
@@ -271,23 +315,11 @@ export default function Home() {
           </div>
 
           <div className="money-list">
-            <Money
-              label="Infrastructure"
-              amount="₹3.80 Cr"
-              pct="71%"
-            />
+            <Money label="Infrastructure" amount="₹3.80 Cr" pct="71%" />
 
-            <Money
-              label="Education"
-              amount="₹1.10 Cr"
-              pct="21%"
-            />
+            <Money label="Education" amount="₹1.10 Cr" pct="21%" />
 
-            <Money
-              label="Healthcare"
-              amount="₹0.42 Cr"
-              pct="8%"
-            />
+            <Money label="Healthcare" amount="₹0.42 Cr" pct="8%" />
           </div>
         </div>
       </section>
